@@ -1,0 +1,6 @@
+{
+  "name": "Maarif Akademi — Öğretmen Yönetim ve Etkileşimli Sınıf Platformu",
+  "description": "Türkiye Yüzyılı Maarif Modeli uyumlu ders programı, yıllık plan, kazanım takibi, öğrenci devamsızlık sistemi ve canlı etkileşimli etkinlik platformu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
