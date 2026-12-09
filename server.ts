@@ -4,7 +4,6 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { loadDatabase, saveDatabase } from './server/store.ts';
 import type {
   AnnualPlanItem,
@@ -85,12 +84,13 @@ function generateJoinCode(existingCodes: Set<string>): string {
   return `MRY${Date.now().toString().slice(-3)}`;
 }
 
-function getGeminiClient(): GoogleGenAI {
+async function getGeminiSdk() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
     throw new Error('GEMINI_API_KEY tanımlı değil. Lütfen AI Studio Secrets panelinden API anahtarınızı kontrol edin.');
   }
-  return new GoogleGenAI({
+  const { GoogleGenAI, ThinkingLevel, Type } = await import('@google/genai');
+  const ai = new GoogleGenAI({
     apiKey,
     httpOptions: {
       headers: {
@@ -98,6 +98,7 @@ function getGeminiClient(): GoogleGenAI {
       },
     },
   });
+  return { ai, ThinkingLevel, Type };
 }
 
 async function startServer(): Promise<void> {
@@ -319,7 +320,7 @@ async function startServer(): Promise<void> {
         return;
       }
 
-      const ai = getGeminiClient();
+      const { ai, ThinkingLevel, Type } = await getGeminiSdk();
 
       const chosenType: InteractiveActivityType = interactiveType || 'quiz';
       const chosenSim: SimulationKind = simulationKind || 'light_shadow';

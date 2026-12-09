@@ -43,7 +43,7 @@
           }
         }
         window.__showBootError = showBootError;
-        if (window.location && window.location.protocol === 'file:') {
+        if (!window.__IS_INLINE_BUNDLE__ && window.location && window.location.protocol === 'file:') {
           showBootError('Bu dosya doğrudan file:// üzerinden açılamaz. Uygulamayı yerel sunucu (npm run dev veya npm start) üzerinden açın.');
           return;
         }
@@ -101,10 +101,11 @@
           attemptNext();
         };
         setTimeout(function () {
-          if (document.getElementById('boot-status')) {
-            showBootError('Uygulama beklenenden uzun sürdü. Lütfen sayfayı yenileyin.');
+          var retryBtn = document.getElementById('boot-retry');
+          if (retryBtn && document.getElementById('boot-status')) {
+            retryBtn.style.display = 'inline-block';
           }
-        }, 8000);
+        }, 15000);
       })();
     </script>
     <script type="module" src="/src/main.tsx" onerror="window.__tryFallbackBundle && window.__tryFallbackBundle()"></script>

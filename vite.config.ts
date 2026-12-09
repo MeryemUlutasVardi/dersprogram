@@ -30,6 +30,7 @@ export default defineConfig(() => {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
           const builtAssetsDir = path.resolve(distDir, 'assets');
+          const distHtmlPath = path.resolve(distDir, 'index.html');
           if (fs.existsSync(builtAssetsDir)) {
             const files = fs.readdirSync(builtAssetsDir);
             const jsFile = files.find((f) => f.startsWith('index-') && f.endsWith('.js'));
@@ -39,6 +40,20 @@ export default defineConfig(() => {
             }
             if (cssFile) {
               fs.copyFileSync(path.join(builtAssetsDir, cssFile), path.join(builtAssetsDir, 'maarif-app.css'));
+            }
+            if (jsFile && cssFile && fs.existsSync(distHtmlPath)) {
+              let html = fs.readFileSync(distHtmlPath, 'utf8');
+              const cssContent = fs.readFileSync(path.join(builtAssetsDir, cssFile), 'utf8').replace(/<\/style/gi, '\\3C/style');
+              const jsContent = fs
+                .readFileSync(path.join(builtAssetsDir, jsFile), 'utf8')
+                .replace(/<\/script/gi, '\\x3C/script')
+                .replace(/<\/head/gi, '\\x3C/head');
+
+              html = html.replace(/<link[^>]*href="\/assets\/index-[^"]+\.css"[^>]*>/gi, '');
+              html = html.replace(/<script[^>]*src="\/assets\/index-[^"]+\.js"[^>]*><\/script>/gi, '');
+              html = html.replace('</head>', () => `<script>window.__IS_INLINE_BUNDLE__=true;</script><style>${cssContent}</style></head>`);
+              html = html.replace('</body>', () => `<script type="module">${jsContent}</script></body>`);
+              fs.writeFileSync(distHtmlPath, html, 'utf8');
             }
           }
         },
