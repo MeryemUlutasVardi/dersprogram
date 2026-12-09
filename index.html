@@ -19,6 +19,9 @@
         <div>
           <div style="font-size:18px;font-weight:700;color:#0f172a;margin-bottom:6px;">Maarif Akademi</div>
           <div id="boot-status" style="font-size:13px;color:#64748b;">Uygulama yükleniyor...</div>
+          <noscript>
+            <div style="margin-top:8px;color:#b91c1c;font-size:13px;">Lütfen tarayıcınızda JavaScript desteğini etkinleştirin.</div>
+          </noscript>
         </div>
       </div>
     </div>
@@ -28,18 +31,22 @@
           var statusEl = document.getElementById('boot-status');
           if (statusEl) {
             statusEl.style.color = '#b91c1c';
-            statusEl.textContent = 'Yükleme sırasında bir sorun oluştu: ' + msg + ' — Lütfen sayfayı yenileyin.';
+            statusEl.textContent = msg;
           }
+        }
+        if (window.location && window.location.protocol === 'file:') {
+          showBootError('Bu dosya doğrudan file:// üzerinden açılamaz. Uygulamayı yerel sunucu (npm run dev veya npm start) üzerinden açın.');
+          return;
         }
         window.addEventListener('error', function (e) {
           if (document.getElementById('boot-status')) {
-            showBootError(e && e.message ? e.message : 'Betik hatası');
+            showBootError('Yükleme hatası: ' + (e && e.message ? e.message : 'Betik yüklenemedi') + ' — Lütfen sayfayı yenileyin.');
           }
         });
         window.addEventListener('unhandledrejection', function (e) {
           if (document.getElementById('boot-status')) {
             var reason = e && e.reason ? (e.reason.message || String(e.reason)) : 'Bağlantı hatası';
-            showBootError(reason);
+            showBootError('Bağlantı hatası: ' + reason);
           }
         });
       })();
