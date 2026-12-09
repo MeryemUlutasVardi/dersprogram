@@ -10,6 +10,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { MaarifActivityPlan, StudentSubmission } from '../types.ts';
+import {
+  getOfflineActivityByCode,
+  isApiUnavailableResponse,
+  offlineSubmitParticipation,
+} from '../utils/offlineFallback.ts';
 
 interface InteractiveArenaProps {
   joinCode: string;
@@ -74,6 +79,18 @@ export function InteractiveArena({
     setError(null);
     try {
       const res = await fetch(`/api/public/activities/${encodeURIComponent(joinCode)}`);
+      if (isApiUnavailableResponse(res)) {
+        const offline = getOfflineActivityByCode(joinCode);
+        if (!offline) {
+          setError(`"${joinCode}" kodlu bir etkinlik bulunamadı. Öğretmeninizden kodu doğrulayın.`);
+        } else if (offline.closed) {
+          setError('Bu etkinlik şu anda öğretmen tarafından kapatılmıştır.');
+        } else {
+          setActivity(offline.activity);
+          setSubmissions(offline.submissions);
+        }
+        return;
+      }
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || 'Etkinlik yüklenemedi.');
@@ -82,7 +99,13 @@ export function InteractiveArena({
       setActivity(data.activity as MaarifActivityPlan);
       setSubmissions((data.stats?.submissions || []) as StudentSubmission[]);
     } catch {
-      setError('Etkinlik sunucusuna bağlanılamadı.');
+      const offline = getOfflineActivityByCode(joinCode);
+      if (offline && !offline.closed) {
+        setActivity(offline.activity);
+        setSubmissions(offline.submissions);
+      } else {
+        setError('Etkinlik sunucusuna bağlanılamadı.');
+      }
     } finally {
       setLoading(false);
     }
@@ -107,7 +130,10 @@ export function InteractiveArena({
 
   // Evaluate simulation tasks dynamically
   const simKind = activity?.interactivePayload.simulationConfig?.simulationKind;
-  const simTasks = activity?.interactivePayload.simulationConfig?.tasks || [];
+  const simTasks = useMemo(
+    () => activity?.interactivePayload.simulationConfig?.tasks ?? [],
+    [activity]
+  );
 
   const completedSimTaskIds = useMemo(() => {
     const done = new Set<string>();
@@ -137,9 +163,15 @@ export function InteractiveArena({
 
   useEffect(() => {
     setStickyCompletedSimTasks((prev) => {
+      let changed = false;
       const next = new Set(prev);
-      completedSimTaskIds.forEach((id) => next.add(id));
-      return Array.from(next);
+      completedSimTaskIds.forEach((id) => {
+        if (!next.has(id)) {
+          next.add(id);
+          changed = true;
+        }
+      });
+      return changed ? Array.from(next) : prev;
     });
   }, [completedSimTaskIds]);
 
@@ -213,26 +245,43 @@ export function InteractiveArena({
     if (!activity) return;
     setSubmitting(true);
     const result = computeScore();
+    const payload = {
+      studentName: studentName.trim() || (isTeacherPreview ? 'Meryem Öğretmen (Önizleme)' : 'Öğrenci'),
+      studentNumber: studentNumber.trim() || '000',
+      className,
+      score: result.score,
+      maxScore: result.maxScore,
+      selectedOption: result.selectedOption,
+      justification: scenarioJustification,
+      reflection,
+      details: result.details,
+    };
     try {
       const res = await fetch(`/api/public/activities/${encodeURIComponent(activity.joinCode)}/submit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          studentName: studentName.trim() || (isTeacherPreview ? 'Meryem Öğretmen (Önizleme)' : 'Öğrenci'),
-          studentNumber: studentNumber.trim() || '000',
-          className,
-          score: result.score,
-          maxScore: result.maxScore,
-          selectedOption: result.selectedOption,
-          justification: scenarioJustification,
-          reflection,
-          details: result.details,
-        }),
+        body: JSON.stringify(payload),
       });
+      if (isApiUnavailableResponse(res)) {
+        const offlineSaved = offlineSubmitParticipation(activity.joinCode, payload);
+        if (offlineSaved) {
+          setSubmittedRecord(offlineSaved);
+          setSubmissions((prev) => [offlineSaved, ...prev]);
+          onSubmissionSuccess?.();
+        }
+        return;
+      }
       const data = await res.json();
       if (res.ok) {
         setSubmittedRecord(data as StudentSubmission);
         setSubmissions((prev) => [data as StudentSubmission, ...prev]);
+        onSubmissionSuccess?.();
+      }
+    } catch {
+      const offlineSaved = offlineSubmitParticipation(activity.joinCode, payload);
+      if (offlineSaved) {
+        setSubmittedRecord(offlineSaved);
+        setSubmissions((prev) => [offlineSaved, ...prev]);
         onSubmissionSuccess?.();
       }
     } finally {

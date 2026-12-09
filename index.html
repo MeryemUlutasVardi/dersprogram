@@ -11,14 +11,18 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+    <noscript>
+      <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    </noscript>
   </head>
-  <body class="bg-slate-50 text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-900">
+  <body style="background-color:#f8fafc;color:#0f172a;margin:0;" class="bg-slate-50 text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-900">
     <div id="root">
       <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#334155;padding:24px;text-align:center;">
         <div>
           <div style="font-size:18px;font-weight:700;color:#0f172a;margin-bottom:6px;">Maarif Akademi</div>
           <div id="boot-status" style="font-size:13px;color:#64748b;">Uygulama yükleniyor...</div>
+          <button id="boot-retry" type="button" onclick="window.location.reload()" style="display:none;margin:12px auto 0;padding:8px 16px;font-size:12px;font-weight:600;color:#ffffff;background:#1d4ed8;border:none;border-radius:8px;cursor:pointer;">Sayfayı Yenile</button>
           <noscript>
             <div style="margin-top:8px;color:#b91c1c;font-size:13px;">Lütfen tarayıcınızda JavaScript desteğini etkinleştirin.</div>
           </noscript>
@@ -33,7 +37,12 @@
             statusEl.style.color = '#b91c1c';
             statusEl.textContent = msg;
           }
+          var retryBtn = document.getElementById('boot-retry');
+          if (retryBtn) {
+            retryBtn.style.display = 'inline-block';
+          }
         }
+        window.__showBootError = showBootError;
         if (window.location && window.location.protocol === 'file:') {
           showBootError('Bu dosya doğrudan file:// üzerinden açılamaz. Uygulamayı yerel sunucu (npm run dev veya npm start) üzerinden açın.');
           return;
@@ -49,8 +58,13 @@
             showBootError('Bağlantı hatası: ' + reason);
           }
         });
+        setTimeout(function () {
+          if (document.getElementById('boot-status')) {
+            showBootError('Uygulama beklenenden uzun sürdü. Lütfen sayfayı yenileyin.');
+          }
+        }, 12000);
       })();
     </script>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/main.tsx" onerror="window.__showBootError && window.__showBootError('Ana uygulama betiği yüklenemedi.')"></script>
   </body>
 </html>

@@ -20,7 +20,16 @@ import type {
 
 dotenv.config();
 
-const PORT = Number(process.env.PORT) || 3000;
+function resolvePort(): number {
+  const portIdx = process.argv.indexOf('--port');
+  if (portIdx !== -1 && process.argv[portIdx + 1]) {
+    const parsed = Number(process.argv[portIdx + 1]);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return Number(process.env.PORT) || 3000;
+}
+
+const PORT = resolvePort();
 const VALID_TEACHER_USER = 'meryem';
 const VALID_TEACHER_PASS = '123';
 const TOKEN_SECRET = process.env.SESSION_SECRET || 'maarif-akademi-2026-session-key';
@@ -670,9 +679,12 @@ Lütfen Türkiye Yüzyılı Maarif Modeli'nin şu bileşenlerini eksiksiz doldur
 
   // --- VITE / STATIC SERVING ---
   const distDir = path.resolve(process.cwd(), 'dist');
+  const isDevCommand = process.env.npm_lifecycle_event === 'dev';
+  const hasDistBuild = fs.existsSync(path.join(distDir, 'index.html'));
   const isProd =
     process.env.NODE_ENV === 'production' ||
-    process.env.npm_lifecycle_event === 'start';
+    process.env.npm_lifecycle_event === 'start' ||
+    (!isDevCommand && hasDistBuild);
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
@@ -685,10 +697,19 @@ Lütfen Türkiye Yüzyılı Maarif Modeli'nin şu bileşenlerini eksiksiz doldur
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          }
+        },
+      })
+    );
     app.get('*', (_req: Request, res: Response) => {
       const indexHtml = path.join(distDir, 'index.html');
       if (fs.existsSync(indexHtml)) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         res.sendFile(indexHtml);
       } else {
         res.status(404).send('Build output not found.');

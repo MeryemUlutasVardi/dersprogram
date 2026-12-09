@@ -23,6 +23,21 @@ import { AnnualPlanModule } from './components/AnnualPlanModule.tsx';
 import { StudentAttendanceModule } from './components/StudentAttendanceModule.tsx';
 import { MaarifPlannerModule } from './components/MaarifPlannerModule.tsx';
 import { InteractiveArena } from './components/InteractiveArena.tsx';
+import {
+  getOfflineDatabase,
+  getOfflineLiveActivities,
+  isApiUnavailableResponse,
+  OFFLINE_TOKEN,
+  offlineAddPlan,
+  offlineAddSlot,
+  offlineAddStudent,
+  offlineDeleteActivity,
+  offlineDeleteSlot,
+  offlineDeleteStudent,
+  offlineSaveAttendance,
+  offlineToggleLive,
+  offlineUpdatePlan,
+} from './utils/offlineFallback.ts';
 
 type WorkspaceTab = 'schedule' | 'annual' | 'attendance' | 'maarif';
 
@@ -94,15 +109,24 @@ export default function App() {
         const data = (await res.json()) as LiveActivitySummary[];
         if (Array.isArray(data)) {
           setLiveActivities(data);
+          return;
         }
       }
+      if (isApiUnavailableResponse(res)) {
+        setLiveActivities(getOfflineLiveActivities());
+      }
     } catch {
-      // Ignore transient network errors on initial load
+      setLiveActivities(getOfflineLiveActivities());
     }
   }
 
   async function fetchWorkspace(token: string) {
     setIsLoadingWorkspace(true);
+    if (token === OFFLINE_TOKEN) {
+      setWorkspace(getOfflineDatabase());
+      setIsLoadingWorkspace(false);
+      return;
+    }
     try {
       const res = await fetch('/api/teacher/workspace', {
         headers: { Authorization: `Bearer ${token}` },
@@ -116,6 +140,8 @@ export default function App() {
       if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
         const data = (await res.json()) as AppDatabase;
         setWorkspace(data);
+      } else if (isApiUnavailableResponse(res)) {
+        setWorkspace(getOfflineDatabase());
       } else {
         safeStorageRemove(STORAGE_TOKEN_KEY);
         setAuthToken(null);
@@ -162,6 +188,11 @@ export default function App() {
   // --- API MUTATION HELPERS ---
   async function handleAddSlot(slot: Omit<ScheduleSlot, 'id'>) {
     if (!authToken) return;
+    if (authToken === OFFLINE_TOKEN) {
+      const created = offlineAddSlot(slot);
+      setWorkspace((prev) => (prev ? { ...prev, schedule: [...prev.schedule, created] } : prev));
+      return;
+    }
     const res = await fetch('/api/teacher/schedule', {
       method: 'POST',
       headers: {
@@ -178,6 +209,13 @@ export default function App() {
 
   async function handleDeleteSlot(id: string) {
     if (!authToken) return;
+    if (authToken === OFFLINE_TOKEN) {
+      offlineDeleteSlot(id);
+      setWorkspace((prev) =>
+        prev ? { ...prev, schedule: prev.schedule.filter((s) => s.id !== id) } : prev
+      );
+      return;
+    }
     const res = await fetch(`/api/teacher/schedule/${id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${authToken}` },
@@ -191,6 +229,20 @@ export default function App() {
 
   async function handleUpdatePlan(id: string, patch: Partial<AnnualPlanItem>) {
     if (!authToken) return;
+    if (authToken === OFFLINE_TOKEN) {
+      const updated = offlineUpdatePlan(id, patch);
+      if (updated) {
+        setWorkspace((prev) =>
+          prev
+            ? {
+                ...prev,
+                annualPlan: prev.annualPlan.map((p) => (p.id === id ? updated : p)),
+              }
+            : prev
+        );
+      }
+      return;
+    }
     const res = await fetch(`/api/teacher/annual-plan/${id}`, {
       method: 'PATCH',
       headers: {
@@ -214,6 +266,13 @@ export default function App() {
 
   async function handleAddPlan(item: Partial<AnnualPlanItem>) {
     if (!authToken) return;
+    if (authToken === OFFLINE_TOKEN) {
+      const created = offlineAddPlan(item);
+      setWorkspace((prev) =>
+        prev ? { ...prev, annualPlan: [...prev.annualPlan, created] } : prev
+      );
+      return;
+    }
     const res = await fetch('/api/teacher/annual-plan', {
       method: 'POST',
       headers: {
@@ -232,6 +291,11 @@ export default function App() {
 
   async function handleAddStudent(stu: Partial<Student>) {
     if (!authToken) return;
+    if (authToken === OFFLINE_TOKEN) {
+      const created = offlineAddStudent(stu);
+      setWorkspace((prev) => (prev ? { ...prev, students: [...prev.students, created] } : prev));
+      return;
+    }
     const res = await fetch('/api/teacher/students', {
       method: 'POST',
       headers: {
@@ -248,6 +312,13 @@ export default function App() {
 
   async function handleDeleteStudent(id: string) {
     if (!authToken) return;
+    if (authToken === OFFLINE_TOKEN) {
+      offlineDeleteStudent(id);
+      setWorkspace((prev) =>
+        prev ? { ...prev, students: prev.students.filter((s) => s.id !== id) } : prev
+      );
+      return;
+    }
     const res = await fetch(`/api/teacher/students/${id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${authToken}` },
@@ -261,6 +332,20 @@ export default function App() {
 
   async function handleSaveAttendance(rec: Omit<AttendanceRecord, 'id' | 'updatedAt'>) {
     if (!authToken) return;
+    if (authToken === OFFLINE_TOKEN) {
+      const saved = offlineSaveAttendance(rec);
+      setWorkspace((prev) => {
+        if (!prev) return prev;
+        const exists = prev.attendance.some((a) => a.id === saved.id);
+        return {
+          ...prev,
+          attendance: exists
+            ? prev.attendance.map((a) => (a.id === saved.id ? saved : a))
+            : [saved, ...prev.attendance],
+        };
+      });
+      return;
+    }
     const res = await fetch('/api/teacher/attendance', {
       method: 'POST',
       headers: {
@@ -286,6 +371,21 @@ export default function App() {
 
   async function handleToggleLive(id: string, isLive: boolean) {
     if (!authToken) return;
+    if (authToken === OFFLINE_TOKEN) {
+      const updated = offlineToggleLive(id, isLive);
+      if (updated) {
+        setWorkspace((prev) =>
+          prev
+            ? {
+                ...prev,
+                activities: prev.activities.map((a) => (a.id === id ? updated : a)),
+              }
+            : prev
+        );
+        fetchLiveActivities();
+      }
+      return;
+    }
     const res = await fetch(`/api/teacher/activities/${id}`, {
       method: 'PATCH',
       headers: {
@@ -310,6 +410,20 @@ export default function App() {
 
   async function handleDeleteActivity(id: string) {
     if (!authToken) return;
+    if (authToken === OFFLINE_TOKEN) {
+      offlineDeleteActivity(id);
+      setWorkspace((prev) =>
+        prev
+          ? {
+              ...prev,
+              activities: prev.activities.filter((a) => a.id !== id),
+              submissions: prev.submissions.filter((s) => s.activityId !== id),
+            }
+          : prev
+      );
+      fetchLiveActivities();
+      return;
+    }
     const res = await fetch(`/api/teacher/activities/${id}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${authToken}` },

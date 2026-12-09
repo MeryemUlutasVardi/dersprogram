@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, BookOpen, KeyRound, Play, Users } from 'lucide-react';
 import type { InteractiveActivityType } from '../types.ts';
+import { isApiUnavailableResponse, offlineTeacherLogin } from '../utils/offlineFallback.ts';
 
 export interface LiveActivitySummary {
   id: string;
@@ -53,6 +54,15 @@ export function PortalEntry({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),
       });
+      if (isApiUnavailableResponse(res)) {
+        const offline = offlineTeacherLogin(username, password);
+        if (offline.ok && offline.token && offline.teacher) {
+          onTeacherLoginSuccess(offline.token, offline.teacher.fullName);
+        } else {
+          setLoginError(offline.error || 'Giriş yapılamadı.');
+        }
+        return;
+      }
       const data = await res.json();
       if (!res.ok) {
         setLoginError(data.error || 'Giriş yapılamadı.');
@@ -60,7 +70,12 @@ export function PortalEntry({
       }
       onTeacherLoginSuccess(data.token, data.teacher.fullName);
     } catch {
-      setLoginError('Sunucuya bağlanılamadı. Lütfen tekrar deneyin.');
+      const offline = offlineTeacherLogin(username, password);
+      if (offline.ok && offline.token && offline.teacher) {
+        onTeacherLoginSuccess(offline.token, offline.teacher.fullName);
+      } else {
+        setLoginError(offline.error || 'Sunucuya bağlanılamadı. Lütfen tekrar deneyin.');
+      }
     } finally {
       setIsLoggingIn(false);
     }
