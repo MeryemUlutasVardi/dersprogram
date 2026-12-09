@@ -72,19 +72,20 @@
         window.__tryFallbackBundle = function () {
           if (fallbackTried) {
             fallbackExhausted = true;
-            showBootError('Ana uygulama betiği yüklenemedi.');
+            showBootError('Ana uygulama betiği yüklenemedi. (Ham kaynak index.html statik olarak açıldıysa "npm run build" sonrası dist/index.html dosyasını açın veya paylaşılan bağlantıyı yenileyin.)');
             return;
           }
           fallbackTried = true;
           var candidates = [
             { css: '/assets/maarif-app.css', js: '/assets/maarif-app.js' },
-            { css: './dist/assets/maarif-app.css', js: './dist/assets/maarif-app.js' }
+            { css: './dist/assets/maarif-app.css', js: './dist/assets/maarif-app.js' },
+            { css: './assets/maarif-app.css', js: './assets/maarif-app.js' }
           ];
           var idx = 0;
           function attemptNext() {
             if (idx >= candidates.length) {
               fallbackExhausted = true;
-              showBootError('Ana uygulama betiği yüklenemedi.');
+              showBootError('Ana uygulama betiği yüklenemedi. (Ham kaynak index.html statik olarak açıldıysa "npm run build" sonrası dist/index.html dosyasını açın veya paylaşılan bağlantıyı yenileyin.)');
               return;
             }
             var item = candidates[idx++];
