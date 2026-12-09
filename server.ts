@@ -710,6 +710,12 @@ Lütfen Türkiye Yüzyılı Maarif Modeli'nin şu bileşenlerini eksiksiz doldur
     (hasDistBuild && distMtime >= latestSrcMtime);
 
   if (!useStaticDist) {
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.path === '/' || req.path === '/index.html') {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      }
+      next();
+    });
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -720,6 +726,15 @@ Lütfen Türkiye Yüzyılı Maarif Modeli'nin şu bileşenlerini eksiksiz doldur
     });
     app.use(vite.middlewares);
   } else {
+    app.get('/src/main.tsx', (_req: Request, res: Response) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.send(
+        "if (!document.querySelector('link[href*=\"maarif-app.css\"]')) {" +
+          "var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/assets/maarif-app.css'; document.head.appendChild(l);" +
+        "}\nimport '/assets/maarif-app.js';\n"
+      );
+    });
     app.use(
       express.static(distDir, {
         setHeaders: (res, filePath) => {
@@ -729,7 +744,11 @@ Lütfen Türkiye Yüzyılı Maarif Modeli'nin şu bileşenlerini eksiksiz doldur
         },
       })
     );
-    app.get('*', (_req: Request, res: Response) => {
+    app.get('*', (req: Request, res: Response) => {
+      if (path.extname(req.path) && !req.path.endsWith('.html')) {
+        res.status(404).send('Not found.');
+        return;
+      }
       if (fs.existsSync(distIndex)) {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         res.sendFile(distIndex);

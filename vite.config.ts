@@ -29,6 +29,18 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
+          const builtAssetsDir = path.resolve(distDir, 'assets');
+          if (fs.existsSync(builtAssetsDir)) {
+            const files = fs.readdirSync(builtAssetsDir);
+            const jsFile = files.find((f) => f.startsWith('index-') && f.endsWith('.js'));
+            const cssFile = files.find((f) => f.startsWith('index-') && f.endsWith('.css'));
+            if (jsFile) {
+              fs.copyFileSync(path.join(builtAssetsDir, jsFile), path.join(builtAssetsDir, 'maarif-app.js'));
+            }
+            if (cssFile) {
+              fs.copyFileSync(path.join(builtAssetsDir, cssFile), path.join(builtAssetsDir, 'maarif-app.css'));
+            }
+          }
         },
       },
     ],

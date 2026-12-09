@@ -47,11 +47,15 @@
           showBootError('Bu dosya doğrudan file:// üzerinden açılamaz. Uygulamayı yerel sunucu (npm run dev veya npm start) üzerinden açın.');
           return;
         }
+        var fallbackTried = false;
+        var fallbackExhausted = false;
         window.addEventListener('error', function (e) {
           if (document.getElementById('boot-status')) {
             var target = e && e.target;
             if (target && target.tagName === 'SCRIPT') {
-              showBootError('Uygulama betiği yüklenemedi. Lütfen sayfayı yenileyin.');
+              if (fallbackExhausted) {
+                showBootError('Uygulama betiği yüklenemedi. Lütfen sayfayı yenileyin.');
+              }
               return;
             }
             if (e && e.message) {
@@ -65,6 +69,37 @@
             showBootError('Bağlantı hatası: ' + reason);
           }
         });
+        window.__tryFallbackBundle = function () {
+          if (fallbackTried) {
+            fallbackExhausted = true;
+            showBootError('Ana uygulama betiği yüklenemedi.');
+            return;
+          }
+          fallbackTried = true;
+          var candidates = [
+            { css: '/assets/maarif-app.css', js: '/assets/maarif-app.js' },
+            { css: './dist/assets/maarif-app.css', js: './dist/assets/maarif-app.js' }
+          ];
+          var idx = 0;
+          function attemptNext() {
+            if (idx >= candidates.length) {
+              fallbackExhausted = true;
+              showBootError('Ana uygulama betiği yüklenemedi.');
+              return;
+            }
+            var item = candidates[idx++];
+            var link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = item.css;
+            document.head.appendChild(link);
+            var s = document.createElement('script');
+            s.type = 'module';
+            s.src = item.js;
+            s.onerror = attemptNext;
+            document.body.appendChild(s);
+          }
+          attemptNext();
+        };
         setTimeout(function () {
           if (document.getElementById('boot-status')) {
             showBootError('Uygulama beklenenden uzun sürdü. Lütfen sayfayı yenileyin.');
@@ -72,6 +107,6 @@
         }, 8000);
       })();
     </script>
-    <script type="module" src="/src/main.tsx" onerror="window.__showBootError && window.__showBootError('Ana uygulama betiği yüklenemedi.')"></script>
+    <script type="module" src="/src/main.tsx" onerror="window.__tryFallbackBundle && window.__tryFallbackBundle()"></script>
   </body>
 </html>
