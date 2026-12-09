@@ -14,7 +14,36 @@
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-900">
-    <div id="root"></div>
+    <div id="root">
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#334155;padding:24px;text-align:center;">
+        <div>
+          <div style="font-size:18px;font-weight:700;color:#0f172a;margin-bottom:6px;">Maarif Akademi</div>
+          <div id="boot-status" style="font-size:13px;color:#64748b;">Uygulama yükleniyor...</div>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        function showBootError(msg) {
+          var statusEl = document.getElementById('boot-status');
+          if (statusEl) {
+            statusEl.style.color = '#b91c1c';
+            statusEl.textContent = 'Yükleme sırasında bir sorun oluştu: ' + msg + ' — Lütfen sayfayı yenileyin.';
+          }
+        }
+        window.addEventListener('error', function (e) {
+          if (document.getElementById('boot-status')) {
+            showBootError(e && e.message ? e.message : 'Betik hatası');
+          }
+        });
+        window.addEventListener('unhandledrejection', function (e) {
+          if (document.getElementById('boot-status')) {
+            var reason = e && e.reason ? (e.reason.message || String(e.reason)) : 'Bağlantı hatası';
+            showBootError(reason);
+          }
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

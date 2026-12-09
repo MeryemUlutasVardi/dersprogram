@@ -5,7 +5,6 @@ import dotenv from 'dotenv';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { createServer as createViteServer } from 'vite';
 import { loadDatabase, saveDatabase } from './server/store.ts';
 import type {
   AnnualPlanItem,
@@ -21,12 +20,29 @@ import type {
 
 dotenv.config();
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const VALID_TEACHER_USER = 'meryem';
 const VALID_TEACHER_PASS = '123';
+const TOKEN_SECRET = process.env.SESSION_SECRET || 'maarif-akademi-2026-session-key';
 
-// Active teacher session tokens (in-memory for fast verification)
-const activeTokens = new Set<string>(['dev-persistent-session']);
+function createSessionToken(username: string): string {
+  const payload = `${username}:${Date.now()}`;
+  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('hex');
+  return `${Buffer.from(payload).toString('base64url')}.${sig}`;
+}
+
+function isValidSessionToken(token: string | null): boolean {
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  try {
+    const payload = Buffer.from(parts[0], 'base64url').toString('utf8');
+    const expectedSig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('hex');
+    return payload.startsWith(`${VALID_TEACHER_USER}:`) && parts[1] === expectedSig;
+  } catch {
+    return false;
+  }
+}
 
 function extractToken(req: Request): string | null {
   const authHeader = req.headers.authorization;
@@ -38,7 +54,7 @@ function extractToken(req: Request): string | null {
 
 function requireTeacherAuth(req: Request, res: Response, next: NextFunction): void {
   const token = extractToken(req);
-  if (!token || !activeTokens.has(token)) {
+  if (!isValidSessionToken(token)) {
     res.status(401).json({ error: 'Oturum doğrulanamadı. Lütfen öğretmen girişi yapın.' });
     return;
   }
@@ -89,8 +105,7 @@ async function startServer(): Promise<void> {
     const cleanPass = (password ?? '').trim();
 
     if (cleanUser === VALID_TEACHER_USER && cleanPass === VALID_TEACHER_PASS) {
-      const token = crypto.randomBytes(24).toString('hex');
-      activeTokens.add(token);
+      const token = createSessionToken(cleanUser);
       const db = loadDatabase();
       res.json({
         token,
@@ -104,17 +119,13 @@ async function startServer(): Promise<void> {
     });
   });
 
-  app.post('/api/auth/logout', (req: Request, res: Response) => {
-    const token = extractToken(req);
-    if (token) {
-      activeTokens.delete(token);
-    }
+  app.post('/api/auth/logout', (_req: Request, res: Response) => {
     res.json({ ok: true });
   });
 
   app.get('/api/auth/verify', (req: Request, res: Response) => {
     const token = extractToken(req);
-    if (!token || !activeTokens.has(token)) {
+    if (!isValidSessionToken(token)) {
       res.status(401).json({ valid: false });
       return;
     }
@@ -659,6 +670,7 @@ Lütfen Türkiye Yüzyılı Maarif Modeli'nin şu bileşenlerini eksiksiz doldur
 
   // --- VITE / STATIC SERVING ---
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

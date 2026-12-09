@@ -28,6 +28,30 @@ type WorkspaceTab = 'schedule' | 'annual' | 'attendance' | 'maarif';
 
 const STORAGE_TOKEN_KEY = 'maarif_teacher_token';
 
+function safeStorageGet(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage restriction in sandboxed iframes
+  }
+}
+
+function safeStorageRemove(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage restriction in sandboxed iframes
+  }
+}
+
 const TAB_TITLES: Record<WorkspaceTab, string> = {
   schedule: 'Haftalık Ders Programı',
   annual: 'Yıllık Plan ve Öğrenme Çıktıları',
@@ -36,19 +60,22 @@ const TAB_TITLES: Record<WorkspaceTab, string> = {
 };
 
 export default function App() {
-  const [authToken, setAuthToken] = useState<string | null>(() => {
-    return localStorage.getItem(STORAGE_TOKEN_KEY);
-  });
+  const [authToken, setAuthToken] = useState<string | null>(() => safeStorageGet(STORAGE_TOKEN_KEY));
   const [workspace, setWorkspace] = useState<AppDatabase | null>(null);
+  const [isLoadingWorkspace, setIsLoadingWorkspace] = useState<boolean>(() => Boolean(safeStorageGet(STORAGE_TOKEN_KEY)));
   const [liveActivities, setLiveActivities] = useState<LiveActivitySummary[]>([]);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('schedule');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Student join code route state (either from URL ?kod=... or button click)
   const [activeStudentCode, setActiveStudentCode] = useState<string | null>(() => {
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get('kod');
-    return code ? code.trim().toUpperCase() : null;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('kod');
+      return code ? code.trim().toUpperCase() : null;
+    } catch {
+      return null;
+    }
   });
   const [isPreviewFromTeacher, setIsPreviewFromTeacher] = useState(false);
 
@@ -63,9 +90,11 @@ export default function App() {
   async function fetchLiveActivities() {
     try {
       const res = await fetch('/api/public/live-activities');
-      if (res.ok) {
+      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
         const data = (await res.json()) as LiveActivitySummary[];
-        setLiveActivities(data);
+        if (Array.isArray(data)) {
+          setLiveActivities(data);
+        }
       }
     } catch {
       // Ignore transient network errors on initial load
@@ -73,22 +102,31 @@ export default function App() {
   }
 
   async function fetchWorkspace(token: string) {
+    setIsLoadingWorkspace(true);
     try {
       const res = await fetch('/api/teacher/workspace', {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.status === 401) {
-        localStorage.removeItem(STORAGE_TOKEN_KEY);
+        safeStorageRemove(STORAGE_TOKEN_KEY);
         setAuthToken(null);
         setWorkspace(null);
         return;
       }
-      if (res.ok) {
+      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
         const data = (await res.json()) as AppDatabase;
         setWorkspace(data);
+      } else {
+        safeStorageRemove(STORAGE_TOKEN_KEY);
+        setAuthToken(null);
+        setWorkspace(null);
       }
     } catch {
-      // Ignore transient error
+      safeStorageRemove(STORAGE_TOKEN_KEY);
+      setAuthToken(null);
+      setWorkspace(null);
+    } finally {
+      setIsLoadingWorkspace(false);
     }
   }
 
@@ -99,11 +137,13 @@ export default function App() {
   useEffect(() => {
     if (authToken) {
       fetchWorkspace(authToken);
+    } else {
+      setIsLoadingWorkspace(false);
     }
   }, [authToken]);
 
   function handleTeacherLoginSuccess(token: string) {
-    localStorage.setItem(STORAGE_TOKEN_KEY, token);
+    safeStorageSet(STORAGE_TOKEN_KEY, token);
     setAuthToken(token);
   }
 
@@ -114,7 +154,7 @@ export default function App() {
         headers: { Authorization: `Bearer ${authToken}` },
       }).catch(() => {});
     }
-    localStorage.removeItem(STORAGE_TOKEN_KEY);
+    safeStorageRemove(STORAGE_TOKEN_KEY);
     setAuthToken(null);
     setWorkspace(null);
   }
@@ -298,8 +338,12 @@ export default function App() {
         onExit={() => {
           setActiveStudentCode(null);
           setIsPreviewFromTeacher(false);
-          if (window.location.search.includes('kod=')) {
-            window.history.replaceState({}, '', window.location.pathname);
+          try {
+            if (window.location.search.includes('kod=')) {
+              window.history.replaceState({}, '', window.location.pathname);
+            }
+          } catch {
+            // Ignore history error in restricted contexts
           }
           if (authToken) {
             fetchWorkspace(authToken);
@@ -316,7 +360,19 @@ export default function App() {
     );
   }
 
-  // 2. Unauthenticated Entry Portal (Teacher Login + Student Join Portal)
+  // 2. Loading Teacher Session
+  if (authToken && isLoadingWorkspace && !workspace) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="bg-white border border-slate-200 rounded-xl px-8 py-6 text-center space-y-2">
+          <div className="font-display text-lg font-bold text-slate-900">Maarif Akademi</div>
+          <div className="text-xs text-slate-500">Öğretmen çalışma alanı yükleniyor...</div>
+        </div>
+      </div>
+    );
+  }
+
+  // 3. Unauthenticated Entry Portal (Teacher Login + Student Join Portal)
   if (!authToken || !workspace) {
     return (
       <PortalEntry
