@@ -71,9 +71,19 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundary
 
 const rootElement = document.getElementById('root');
 if (rootElement) {
-  createRoot(rootElement).render(
-    <RootErrorBoundary>
-      <App />
-    </RootErrorBoundary>
-  );
+  try {
+    createRoot(rootElement).render(
+      <RootErrorBoundary>
+        <App />
+      </RootErrorBoundary>
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Uygulama başlatılamadı.';
+    const showErr = (window as unknown as { __showBootError?: (m: string) => void }).__showBootError;
+    if (showErr) {
+      showErr(msg);
+    } else {
+      rootElement.textContent = msg;
+    }
+  }
 }

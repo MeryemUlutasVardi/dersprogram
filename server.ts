@@ -678,15 +678,38 @@ Lütfen Türkiye Yüzyılı Maarif Modeli'nin şu bileşenlerini eksiksiz doldur
   });
 
   // --- VITE / STATIC SERVING ---
+  function getLatestMtime(targetPath: string): number {
+    if (!fs.existsSync(targetPath)) return 0;
+    const stat = fs.statSync(targetPath);
+    if (!stat.isDirectory()) return stat.mtimeMs;
+    let latest = stat.mtimeMs;
+    for (const entry of fs.readdirSync(targetPath, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name.startsWith('.')) {
+        continue;
+      }
+      const full = path.join(targetPath, entry.name);
+      latest = Math.max(latest, getLatestMtime(full));
+    }
+    return latest;
+  }
+
   const distDir = path.resolve(process.cwd(), 'dist');
-  const isDevCommand = process.env.npm_lifecycle_event === 'dev';
-  const hasDistBuild = fs.existsSync(path.join(distDir, 'index.html'));
-  const isProd =
+  const distIndex = path.join(distDir, 'index.html');
+  const hasDistBuild = fs.existsSync(distIndex);
+  const distMtime = hasDistBuild ? fs.statSync(distIndex).mtimeMs : 0;
+  const latestSrcMtime = hasDistBuild
+    ? Math.max(
+        getLatestMtime(path.resolve(process.cwd(), 'index.html')),
+        getLatestMtime(path.resolve(process.cwd(), 'vite.config.ts')),
+        getLatestMtime(path.resolve(process.cwd(), 'src'))
+      )
+    : Infinity;
+  const useStaticDist =
     process.env.NODE_ENV === 'production' ||
     process.env.npm_lifecycle_event === 'start' ||
-    (!isDevCommand && hasDistBuild);
+    (hasDistBuild && distMtime >= latestSrcMtime);
 
-  if (!isProd) {
+  if (!useStaticDist) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -707,10 +730,9 @@ Lütfen Türkiye Yüzyılı Maarif Modeli'nin şu bileşenlerini eksiksiz doldur
       })
     );
     app.get('*', (_req: Request, res: Response) => {
-      const indexHtml = path.join(distDir, 'index.html');
-      if (fs.existsSync(indexHtml)) {
+      if (fs.existsSync(distIndex)) {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-        res.sendFile(indexHtml);
+        res.sendFile(distIndex);
       } else {
         res.status(404).send('Build output not found.');
       }

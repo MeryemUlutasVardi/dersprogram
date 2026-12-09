@@ -49,9 +49,16 @@
         }
         window.addEventListener('error', function (e) {
           if (document.getElementById('boot-status')) {
-            showBootError('Yükleme hatası: ' + (e && e.message ? e.message : 'Betik yüklenemedi') + ' — Lütfen sayfayı yenileyin.');
+            var target = e && e.target;
+            if (target && target.tagName === 'SCRIPT') {
+              showBootError('Uygulama betiği yüklenemedi. Lütfen sayfayı yenileyin.');
+              return;
+            }
+            if (e && e.message) {
+              showBootError('Yükleme hatası: ' + e.message + ' — Lütfen sayfayı yenileyin.');
+            }
           }
-        });
+        }, true);
         window.addEventListener('unhandledrejection', function (e) {
           if (document.getElementById('boot-status')) {
             var reason = e && e.reason ? (e.reason.message || String(e.reason)) : 'Bağlantı hatası';
@@ -62,7 +69,7 @@
           if (document.getElementById('boot-status')) {
             showBootError('Uygulama beklenenden uzun sürdü. Lütfen sayfayı yenileyin.');
           }
-        }, 12000);
+        }, 8000);
       })();
     </script>
     <script type="module" src="/src/main.tsx" onerror="window.__showBootError && window.__showBootError('Ana uygulama betiği yüklenemedi.')"></script>

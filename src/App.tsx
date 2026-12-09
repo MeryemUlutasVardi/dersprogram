@@ -127,9 +127,12 @@ export default function App() {
       setIsLoadingWorkspace(false);
       return;
     }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 10000);
     try {
       const res = await fetch('/api/teacher/workspace', {
         headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
       });
       if (res.status === 401) {
         safeStorageRemove(STORAGE_TOKEN_KEY);
@@ -152,6 +155,7 @@ export default function App() {
       setAuthToken(null);
       setWorkspace(null);
     } finally {
+      window.clearTimeout(timer);
       setIsLoadingWorkspace(false);
     }
   }
