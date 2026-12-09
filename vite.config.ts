@@ -30,16 +30,20 @@ export default defineConfig(() => {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
           const builtAssetsDir = path.resolve(distDir, 'assets');
+          const prebuiltDir = path.resolve(import.meta.dirname, 'prebuilt');
           const distHtmlPath = path.resolve(distDir, 'index.html');
           if (fs.existsSync(builtAssetsDir)) {
             const files = fs.readdirSync(builtAssetsDir);
             const jsFile = files.find((f) => f.startsWith('index-') && f.endsWith('.js'));
             const cssFile = files.find((f) => f.startsWith('index-') && f.endsWith('.css'));
+            fs.mkdirSync(prebuiltDir, { recursive: true });
             if (jsFile) {
               fs.copyFileSync(path.join(builtAssetsDir, jsFile), path.join(builtAssetsDir, 'maarif-app.js'));
+              fs.copyFileSync(path.join(builtAssetsDir, jsFile), path.join(prebuiltDir, 'maarif-app.js'));
             }
             if (cssFile) {
               fs.copyFileSync(path.join(builtAssetsDir, cssFile), path.join(builtAssetsDir, 'maarif-app.css'));
+              fs.copyFileSync(path.join(builtAssetsDir, cssFile), path.join(prebuiltDir, 'maarif-app.css'));
             }
             if (jsFile && cssFile && fs.existsSync(distHtmlPath)) {
               let html = fs.readFileSync(distHtmlPath, 'utf8');
